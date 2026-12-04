@@ -7,7 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"math/big"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -194,8 +195,7 @@ func ExtractColumn(results *ResultTable, colIdx int) (any, error) {
 		// Keep Pinot's text so no precision is lost; it may hold a fraction.
 		return extractTypedColumn(results.RowCount(), colIdx, func(rowIdx int) (string, error) {
 			val := defaultIfNil[string](results.Rows[rowIdx][colIdx], "0")
-			_, err := parseBigDecimal(val)
-			return val, err
+			return val, validateBigDecimal(val)
 		})
 	case DataTypeString:
 		return extractTypedColumn(results.RowCount(), colIdx, func(rowIdx int) (string, error) {
@@ -284,25 +284,34 @@ func ExtractColumnAsDoubles(results *ResultTable, colIdx int) ([]float64, error)
 		})
 	case DataTypeBigDecimal:
 		return extractTypedColumn[float64](results.RowCount(), colIdx, func(rowIdx int) (float64, error) {
-			val, err := parseBigDecimal(defaultIfNil[string](results.Rows[rowIdx][colIdx], "0"))
-			if err != nil {
-				return 0, err
-			}
-			f, _ := val.Float64()
-			return f, nil
+			return parseBigDecimalAsDouble(defaultIfNil[string](results.Rows[rowIdx][colIdx], "0"))
 		})
 	default:
 		return nil, errors.New("not a numeric column")
 	}
 }
 
-func parseBigDecimal(s string) (*big.Rat, error) {
-	// big.Rat also accepts fractions such as "1/2", which are not decimals.
-	val, ok := new(big.Rat).SetString(s)
-	if !ok || strings.Contains(s, "/") {
-		return nil, fmt.Errorf("invalid BIG_DECIMAL value %q", s)
+// bigDecimalPattern is the plain or scientific notation of a Java BigDecimal.
+// A grammar check, unlike big.Rat, never expands an exponent such as 1e1000000.
+var bigDecimalPattern = regexp.MustCompile(`^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$`)
+
+func validateBigDecimal(s string) error {
+	if !bigDecimalPattern.MatchString(s) {
+		return fmt.Errorf("invalid BIG_DECIMAL value %q", s)
 	}
-	return val, nil
+	return nil
+}
+
+func parseBigDecimalAsDouble(s string) (float64, error) {
+	if err := validateBigDecimal(s); err != nil {
+		return 0, err
+	}
+	val, err := strconv.ParseFloat(s, 64)
+	// Beyond the float64 range ParseFloat returns a signed infinity or zero, as a DOUBLE column would hold.
+	if errors.Is(err, strconv.ErrRange) {
+		return val, nil
+	}
+	return val, err
 }
 
 func extractDouble(v interface{}) (float64, error) {

@@ -2,6 +2,7 @@ package pinot
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 
@@ -42,7 +43,8 @@ func TestExtractBigDecimal(t *testing.T) {
 }
 
 func TestExtractBigDecimalRejectsInvalidValues(t *testing.T) {
-	for _, value := range []string{`"not a number"`, `"1/2"`, `"NaN"`} {
+	// big.Rat and strconv accept these, but Pinot never returns them for a BIG_DECIMAL.
+	for _, value := range []string{`"not a number"`, `"1/2"`, `"NaN"`, `"Infinity"`, `"0x1p2"`, `"0b10"`, `"1_000"`, `"1e"`, `"."`, `""`, `" 1"`} {
 		t.Run(value, func(t *testing.T) {
 			results := decodeResultTable(t, `{
 				"dataSchema": {"columnNames": ["value"], "columnDataTypes": ["BIG_DECIMAL"]},
@@ -57,4 +59,21 @@ func TestExtractBigDecimalRejectsInvalidValues(t *testing.T) {
 			require.ErrorAs(t, err, &extractorErr)
 		})
 	}
+}
+
+func TestExtractBigDecimalNotation(t *testing.T) {
+	results := decodeResultTable(t, `{
+		"dataSchema": {"columnNames": ["value"], "columnDataTypes": ["BIG_DECIMAL"]},
+		"rows": [["1E+20"], ["+.5"], ["5."], ["-2.5e-3"], ["1e1000000"], ["-1e1000000"], ["1e-1000000"]]
+	}`)
+
+	// Table results keep the text, without expanding the exponent.
+	column, err := ExtractColumn(results, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"1E+20", "+.5", "5.", "-2.5e-3", "1e1000000", "-1e1000000", "1e-1000000"}, column)
+
+	// A value beyond the float64 range becomes an infinity, as for a DOUBLE column.
+	doubles, err := ExtractColumnAsDoubles(results, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []float64{1e20, 0.5, 5, -0.0025, math.Inf(1), math.Inf(-1), 0}, doubles)
 }
