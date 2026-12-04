@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"math"
-	"math/big"
 	"testing"
 	"time"
 )
@@ -82,8 +81,6 @@ func TestGetTimeColumnFormat(t *testing.T) {
 }
 
 func TestExtractColumn(t *testing.T) {
-	exp20 := big.NewInt(0).Exp(big.NewInt(10), big.NewInt(20), nil)
-
 	testCases := []struct {
 		column   string
 		want     interface{}
@@ -102,11 +99,7 @@ func TestExtractColumn(t *testing.T) {
 		{column: "__string", want: []string{"row_0", "row_1", "row_2"}},
 		{column: "__bytes", want: [][]byte{[]byte("row_0"), []byte("row_1"), []byte("row_2")}},
 		{column: "__bool", want: []bool{true, false, true}},
-		{column: "__big_decimal", want: []*big.Int{
-			big.NewInt(0).Add(exp20, big.NewInt(0)),
-			big.NewInt(0).Add(exp20, big.NewInt(1)),
-			big.NewInt(0).Add(exp20, big.NewInt(2)),
-		}},
+		{column: "__big_decimal", want: []string{"100000000000000000000", "100000000000000000001", "100000000000000000002"}},
 		{column: "__json", want: []json.RawMessage{
 			json.RawMessage(`{"key1":"val1","key2":2,"key3":["val3_1","val3_2"]}`),
 			json.RawMessage(`{"key1":"val1","key2":2,"key3":["val3_1","val3_2"]}`),

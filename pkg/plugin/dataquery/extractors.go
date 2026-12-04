@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/startreedata/startree-grafana-pinot-datasource/pkg/pinot"
-	"math/big"
 )
 
 func ExtractTableDataFrame(results *pinot.ResultTable, timeColumn string) (*data.Frame, error) {
@@ -122,13 +121,6 @@ func ExtractColumnAsField(results *pinot.ResultTable, colIdx int) (*data.Field, 
 			vals[i], _ = json.Marshal(rawValues[i])
 		}
 		return data.NewField(colName, nil, vals), nil
-	case []*big.Int:
-		vals := make([]string, len(rawValues))
-		for i := range rawValues {
-			vals[i] = rawValues[i].String()
-		}
-		return data.NewField(colName, nil, vals), nil
-
 	default:
 		return data.NewField(colName, nil, rawValues), nil
 	}
